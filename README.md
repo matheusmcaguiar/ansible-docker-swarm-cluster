@@ -46,8 +46,8 @@ Este projeto implementa uma pipeline completa de *Infrastructure as Code (IaC)* 
         │   └── 📁 tasks/
         │       └── 📄 main.yml
         ├── 📁 docker_install/
-        │   ├── 📁 tasks/
-        │   │   └── 📄 main.yml
+        │   └── 📁 tasks/
+        │       └── 📄 main.yml
         └── 📁 swarm_cluster/
             └── 📁 tasks/
                 └── 📄 main.yml
@@ -147,8 +147,8 @@ This project implements a complete *Infrastructure as Code (IaC)* and *Configura
         │   └── 📁 tasks/
         │       └── 📄 main.yml
         ├── 📁 docker_install/
-        │   ├── 📁 tasks/
-        │   │   └── 📄 main.yml
+        │   └── 📁 tasks/
+        │       └── 📄 main.yml
         └── 📁 swarm_cluster/
             └── 📁 tasks/
                 └── 📄 main.yml

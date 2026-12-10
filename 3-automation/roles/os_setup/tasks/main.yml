@@ -1,0 +1,10 @@
+---
+# tasks file for os setup
+
+- name: Ensure baseline system utilities are installed
+  ansible.builtin.dnf:
+    name:
+      - tar
+      - iproute
+    state: present
+    update_cache: true

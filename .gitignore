@@ -1,0 +1,4 @@
+3-automation/ansible-execution.log
+3-automation/known_hosts
+3-automation/inventory/*
+!3-automation/inventory/.gitkeep

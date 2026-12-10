@@ -1,0 +1,45 @@
+---
+# tasks file for swarm_cluster
+
+- name: Check if firewalld service is installed
+  ansible.builtin.service_facts:
+
+- name: Configure firewall rules for Docker Swarm
+  ansible.posix.firewalld:
+    port: "{{ item }}"
+    permanent: true
+    state: enabled
+    immediate: true
+  loop:
+    - 2377/tcp # Swarm cluster management
+    - 7946/tcp # Container network discovery
+    - 7946/udp # Container network discovery
+    - 4789/udp # Overlay network
+  when: "'firewalld.service' in ansible_facts.services and ansible_facts.services['firewalld.service'].state == 'running'"
+
+- name: Check Docker Swarm status on all nodes
+  ansible.builtin.command: docker info --format '{{ '{{' }}.Swarm.LocalNodeState{{ '}}' }}'
+  register: swarm_status
+  changed_when: false
+
+- name: Initialize Docker Swarm cluster on the primary manager node
+  ansible.builtin.command: docker swarm init --advertise-addr {{ ansible_default_ipv4.address }}
+  register: swarm_init_output
+  when:
+    - inventory_hostname == groups['manager'][0]
+    - swarm_status.stdout == 'inactive'
+
+- name: Retrieve Swarm Manager join token from the primary manager node
+  ansible.builtin.command: docker swarm join-token -q manager
+  register: swarm_manager_token
+  when: inventory_hostname == groups['manager'][0]
+  changed_when: false
+
+- name: Join secondary nodes to the Swarm cluster as managers
+  ansible.builtin.command: >
+    docker swarm join
+    --token {{ hostvars[groups['manager'][0]]['swarm_manager_token']['stdout'] }}
+    {{ hostvars[groups['manager'][0]]['ansible_default_ipv4']['address'] }}:2377
+  when:
+    - inventory_hostname != groups['manager'][0]
+    - swarm_status.stdout == 'inactive'

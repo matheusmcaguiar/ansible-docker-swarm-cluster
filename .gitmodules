@@ -1,0 +1,3 @@
+[submodule "kvm-cloudinit-automation"]
+	path = kvm-cloudinit-automation
+	url = https://github.com/matheusmcaguiar/kvm-cloudinit-automation.git

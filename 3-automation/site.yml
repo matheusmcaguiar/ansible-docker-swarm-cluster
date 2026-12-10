@@ -1,0 +1,9 @@
+---
+- name: Orchestrate Docker Swarm Cluster
+  hosts: manager
+  become: true
+  gather_facts: true
+  roles:
+    - os_setup
+    - docker_install
+    - swarm_cluster

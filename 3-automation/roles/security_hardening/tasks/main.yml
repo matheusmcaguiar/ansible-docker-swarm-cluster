@@ -1,0 +1,110 @@
+---
+# tasks file for security_hardening
+
+- name: Install EPEL repository (required for Fail2ban on RHEL/Rocky)
+  ansible.builtin.dnf:
+    name: epel-release
+    state: present
+
+- name: Install essential security packages
+  ansible.builtin.dnf:
+    name:
+      - fail2ban
+      - dnf-automatic
+      - policycoreutils-python-utils
+    state: present
+
+- name: Ensure user SSH directory exists
+  ansible.builtin.file:
+    path: "/home/{{ ssh_user }}/.ssh"
+    state: directory
+    owner: "{{ ssh_user }}"
+    group: "{{ ssh_user }}"
+    mode: "0700"
+
+- name: Check if at least one authorized SSH key exists before disabling passwords
+  ansible.builtin.stat:
+    path: "/home/{{ ssh_user }}/.ssh/authorized_keys"
+  register: auth_keys_file
+
+- name: Fail safely if no SSH key is configured
+  ansible.builtin.fail:
+    msg: "ABORTING: No SSH key found in authorized_keys. Configure your key before disabling password login!"
+  when: not auth_keys_file.stat.exists or auth_keys_file.stat.size == 0
+
+- name: Check if firewalld service is installed
+  ansible.builtin.service_facts:
+  when: ssh_port != 22
+
+- name: Allow custom SSH port in firewalld if changed from default
+  ansible.posix.firewalld:
+    port: "{{ ssh_port }}/tcp"
+    permanent: true
+    state: enabled
+    immediate: true
+  when:
+    - ssh_port != 22
+    - "'firewalld.service' in ansible_facts.services and ansible_facts.services['firewalld.service'].state == 'running'"
+
+- name: Apply SSH hardening rules via drop-in configuration
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/00-hardening.conf
+    owner: root
+    group: root
+    mode: "0600"
+    validate: "/usr/sbin/sshd -t -f %s"
+    content: |
+      Port {{ ssh_port }}
+      PermitRootLogin no
+      PasswordAuthentication no
+      PermitEmptyPasswords no
+      PubkeyAuthentication yes
+      KbdInteractiveAuthentication no
+      X11Forwarding no
+      MaxAuthTries 3
+      AllowUsers {{ ssh_allowed_users | join(' ') }}
+  notify: Restart ssh
+
+- name: Configure basic Fail2ban jail for SSH
+  ansible.builtin.copy:
+    dest: /etc/fail2ban/jail.d/sshd.local
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [sshd]
+      enabled = true
+      port = {{ ssh_port }}
+      filter = sshd
+      backend = systemd
+      maxretry = 3
+      bantime = 3600
+      findtime = 600
+  notify: Restart fail2ban
+
+- name: Ensure Fail2ban service is started and enabled at boot
+  ansible.builtin.service:
+    name: fail2ban
+    state: started
+    enabled: true
+
+- name: Configure dnf-automatic to apply security updates only
+  ansible.builtin.lineinfile:
+    path: /etc/dnf/automatic.conf
+    regexp: '^upgrade_type ='
+    line: 'upgrade_type = security'
+  when: enable_unattended_upgrades | bool
+
+- name: Enable automatic update application in dnf-automatic
+  ansible.builtin.lineinfile:
+    path: /etc/dnf/automatic.conf
+    regexp: '^apply_updates ='
+    line: 'apply_updates = yes'
+  when: enable_unattended_upgrades | bool
+
+- name: Enable and start dnf-automatic timer
+  ansible.builtin.systemd:
+    name: dnf-automatic.timer
+    state: started
+    enabled: true
+  when: enable_unattended_upgrades | bool

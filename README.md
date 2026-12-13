@@ -15,6 +15,7 @@ Este projeto implementa uma pipeline completa de *Infrastructure as Code (IaC)* 
 * **Segurança SSH Isolada (`known_hosts` local):** O orquestrador `main.sh` captura as chaves públicas dos novos nós via `ssh-keyscan` e as armazena em um arquivo `known_hosts` isolado dentro do diretório do projeto, evitando poluir o `~/.ssh/known_hosts` do usuário ou desabilitar a verificação de integridade (`StrictHostKeyChecking`).
 * **Roles Idempotentes do Ansible:**
   * `os_setup`: Prepara o sistema operacional base com utilitários essenciais (`tar`, `iproute`).
+  * `security_hardening`: Aplica práticas de DevSecOps no sistema operacional antes da exposição de serviços — valida a existência de chaves SSH antes de bloquear senhas e login `root` (`00-hardening.conf`), configura proteção contra força bruta com `fail2ban` (backend `systemd`) e habilita atualizações automáticas de segurança via `dnf-automatic`.
   * `docker_install`: Remove pacotes conflitantes (Podman/Buildah), configura o repositório oficial do Docker CE e instala o Docker Engine.
   * `swarm_cluster`: Configura as regras de firewall (`firewalld`) para as portas de gerenciamento, descoberta e rede overlay (`2377/tcp`, `7946/tcp`, `7946/udp`, `4789/udp`), inicializa o cluster no nó manager primário e ingressa automaticamente os demais nós usando tokens recuperados em tempo de execução.
 
@@ -43,6 +44,13 @@ Este projeto implementa uma pipeline completa de *Infrastructure as Code (IaC)* 
     │   └── 📋 hosts.yaml                 # (gerado após a execução)
     └── 📁 roles/
         ├── 📁 os_setup/
+        │   └── 📁 tasks/
+        │       └── 📄 main.yml
+        ├── 📁 security_hardening/
+        │   ├── 📁 defaults/
+        │   │   └── 📄 main.yml
+        │   ├── 📁 handlers/
+        │   │   └── 📄 main.yml
         │   └── 📁 tasks/
         │       └── 📄 main.yml
         ├── 📁 docker_install/
@@ -100,7 +108,7 @@ sudo kvm-cloudinit-automation/1-provisioning/vm_create.sh annihilate
 
 ### 🗺️ Roadmap de Evolução do Projeto
 * [x] **Etapa 1:** Provisionamento automatizado via submódulo KVM, inventário dinâmico e inicialização do cluster Docker Swarm HA.
-* [ ] **Etapa 2:** Hardening de segurança do sistema operacional e SSH (`security_hardening`).
+* [x] **Etapa 2:** Hardening de segurança do sistema operacional e SSH (`security_hardening`).
 * [ ] **Etapa 3:** Deploy de Registry privado local e aplicação distribuída (`registry_deploy` & `app_deploy`).
 * [ ] **Etapa 4:** Stack de observabilidade e monitoramento de métricas com Prometheus (`monitoring_deploy`).
 
@@ -116,6 +124,7 @@ This project implements a complete *Infrastructure as Code (IaC)* and *Configura
 * **Isolated SSH Security (Local `known_hosts`):** The `main.sh` orchestrator scans public host keys from the newly created nodes via `ssh-keyscan` and stores them in an isolated `known_hosts` file inside the project directory, avoiding pollution of the user's `~/.ssh/known_hosts` or disabling host key verification (`StrictHostKeyChecking`).
 * **Idempotent Ansible Roles:**
   * `os_setup`: Prepares the base operating system with essential utilities (`tar`, `iproute`).
+  * `security_hardening`: Applies DevSecOps practices to the operating system before exposing services — validates SSH key presence before disabling password and `root` logins (`00-hardening.conf`), configures brute-force protection with `fail2ban` (`systemd` backend), and enables unattended security updates via `dnf-automatic`.
   * `docker_install`: Removes conflicting packages (Podman/Buildah), configures the official Docker CE repository and installs Docker Engine.
   * `swarm_cluster`: Configures firewall rules (`firewalld`) for management, discovery, and overlay network ports (`2377/tcp`, `7946/tcp`, `7946/udp`, `4789/udp`), initializes the cluster on the primary manager node, and automatically joins secondary nodes using tokens retrieved at runtime.
 
@@ -144,6 +153,13 @@ This project implements a complete *Infrastructure as Code (IaC)* and *Configura
     │   └── 📋 hosts.yaml                 # (generated after execution)
     └── 📁 roles/
         ├── 📁 os_setup/
+        │   └── 📁 tasks/
+        │       └── 📄 main.yml
+        ├── 📁 security_hardening/
+        │   ├── 📁 defaults/
+        │   │   └── 📄 main.yml
+        │   ├── 📁 handlers/
+        │   │   └── 📄 main.yml
         │   └── 📁 tasks/
         │       └── 📄 main.yml
         ├── 📁 docker_install/
@@ -201,7 +217,7 @@ sudo kvm-cloudinit-automation/1-provisioning/vm_create.sh annihilate
 
 ### 🗺️ Project Roadmap
 * [x] **Phase 1:** Automated provisioning via KVM submodule, dynamic inventory, and HA Docker Swarm cluster initialization.
-* [ ] **Phase 2:** Operating system and SSH security hardening (`security_hardening`).
+* [x] **Phase 2:** Operating system and SSH security hardening (`security_hardening`).
 * [ ] **Phase 3:** Local private Registry and distributed application deployment (`registry_deploy` & `app_deploy`).
 * [ ] **Phase 4:** Metrics monitoring and observability stack with Prometheus (`monitoring_deploy`).
 

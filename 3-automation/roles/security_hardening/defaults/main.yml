@@ -1,0 +1,6 @@
+---
+ssh_port: 22
+ssh_user: "{{ app_user | default('sysadmin') }}"
+ssh_allowed_users:
+  - "{{ ssh_user }}"
+enable_unattended_upgrades: true

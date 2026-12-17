@@ -1,0 +1,109 @@
+---
+# tasks file for app_deploy
+
+- name: Ensure Python Docker SDK is installed on nodes for Ansible Docker modules
+  ansible.builtin.dnf:
+    name: python3-docker
+    state: present
+
+- name: Check if firewalld service is installed
+  ansible.builtin.service_facts:
+
+- name: Configure firewall rules for web application and reverse proxy
+  ansible.posix.firewalld:
+    port: "{{ item }}"
+    permanent: true
+    state: enabled
+    immediate: true
+  loop:
+    - 80/tcp   # Nginx
+    - 8080/tcp # Go Webapp
+  when: "'firewalld.service' in ansible_facts.services and ansible_facts.services['firewalld.service'].state == 'running'"
+
+- name: Create directory for application deployment artifacts
+  ansible.builtin.file:
+    path: /tmp/swarm-stacks/app
+    state: directory
+    mode: '0755'
+  when: inventory_hostname == groups['manager'][0]
+
+- name: Generate Docker Compose template for the application stack
+  ansible.builtin.template:
+    src: docker-compose-app.yml.j2
+    dest: /tmp/swarm-stacks/app/docker-compose-app.yml
+    mode: '0644'
+  register: compose_cfg
+  when: inventory_hostname == groups['manager'][0]
+
+- name: Create minimal test Go application context
+  ansible.builtin.copy:
+    content: |
+      package main
+      import (
+          "fmt"
+          "net/http"
+      )
+      func main() {
+          http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+              fmt.Fprintf(w, "Hello, world! Welcome to Docker Swarm via Ansible!")
+          })
+          http.ListenAndServe(":8080", nil)
+      }
+    dest: /tmp/swarm-stacks/app/main.go
+    mode: '0644'
+  register: go_code
+  when: inventory_hostname == groups['manager'][0]
+
+- name: Create minimal Dockerfile for the test Go application
+  ansible.builtin.copy:
+    content: |
+      FROM golang:1.21-alpine AS builder
+      WORKDIR /app
+      COPY main.go .
+      RUN go build -o webapp main.go
+      FROM alpine:latest
+      WORKDIR /root/
+      COPY --from=builder /app/webapp .
+      EXPOSE 8080
+      CMD ["./webapp"]
+    dest: /tmp/swarm-stacks/app/Dockerfile
+    mode: '0644'
+  register: dockerfile_cfg
+  when: inventory_hostname == groups['manager'][0]
+
+- name: Build application image locally on primary manager node
+  community.docker.docker_image:
+    build:
+      path: /tmp/swarm-stacks/app
+      network: host
+    name: "{{ ansible_default_ipv4.address }}:{{ docker_registry_port }}/app-go"
+    tag: latest
+    source: build
+    force_source: "{{ go_code.changed or dockerfile_cfg.changed }}"
+  register: image_build
+  when: inventory_hostname == groups['manager'][0]
+
+- name: Push application image to the local Insecure Registry
+  community.docker.docker_image:
+    name: "{{ ansible_default_ipv4.address }}:{{ docker_registry_port }}/app-go"
+    tag: latest
+    push: true
+    source: local
+    force_tag: "{{ image_build.changed }}"
+  when: inventory_hostname == groups['manager'][0]
+
+- name: Deploy the multi-container application stack into the Swarm cluster
+  ansible.builtin.command: docker stack deploy -c /tmp/swarm-stacks/app/docker-compose-app.yml webapp
+  register: app_deploy_output
+  changed_when: "'Creating service' in app_deploy_output.stdout or compose_cfg.changed or image_build.changed"
+  when: inventory_hostname == groups['manager'][0]
+
+- name: Clean up unused untagged Docker images (dangling) across the cluster
+  community.docker.docker_prune:
+    images: true
+    images_filters:
+      dangling: "true"
+  register: prune_output
+  changed_when:
+    - prune_output.images is not none
+    - (prune_output.images | length) > 0

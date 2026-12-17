@@ -8,3 +8,5 @@
     - security_hardening
     - docker_install
     - swarm_cluster
+    - registry_deploy
+    - app_deploy

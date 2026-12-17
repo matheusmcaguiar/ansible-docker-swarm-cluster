@@ -18,6 +18,9 @@ Este projeto implementa uma pipeline completa de *Infrastructure as Code (IaC)* 
   * `security_hardening`: Aplica práticas de DevSecOps no sistema operacional antes da exposição de serviços — valida a existência de chaves SSH antes de bloquear senhas e login `root` (`00-hardening.conf`), configura proteção contra força bruta com `fail2ban` (backend `systemd`) e habilita atualizações automáticas de segurança via `dnf-automatic`.
   * `docker_install`: Remove pacotes conflitantes (Podman/Buildah), configura o repositório oficial do Docker CE e instala o Docker Engine.
   * `swarm_cluster`: Configura as regras de firewall (`firewalld`) para as portas de gerenciamento, descoberta e rede overlay (`2377/tcp`, `7946/tcp`, `7946/udp`, `4789/udp`), inicializa o cluster no nó manager primário e ingressa automaticamente os demais nós usando tokens recuperados em tempo de execução.
+  * `registry_deploy`: Configura o daemon do Docker para suportar registries privados na sub-rede local (`daemon.json`), libera a porta no firewall e implanta um Docker Registry persistente no cluster Swarm.
+  * `app_deploy`: Compila uma aplicação Go via *multi-stage build*, envia a imagem para o registry privado local, implanta uma stack multi-container em rede *overlay* (`webapp`, `nginx` e `redis`) com *rolling updates* e remove imagens pendentes (*dangling*).
+
 
 ### 🛠️ Pré-requisitos do Ambiente
 * **Sistema Operacional:** Linux com suporte a virtualização KVM (testado em Debian / Ubuntu / RHEL / Rocky Linux / AlmaLinux / Fedora).
@@ -56,9 +59,23 @@ Este projeto implementa uma pipeline completa de *Infrastructure as Code (IaC)* 
         ├── 📁 docker_install/
         │   └── 📁 tasks/
         │       └── 📄 main.yml
-        └── 📁 swarm_cluster/
-            └── 📁 tasks/
-                └── 📄 main.yml
+        ├── 📁 swarm_cluster/
+        │   └── 📁 tasks/
+        │       └── 📄 main.yml
+        ├── 📁 registry_deploy/
+        │   ├── 📁 handlres/
+        │   │   └── 📄 main.yml
+        │   ├── 📁 tasks/
+        │   │   └── 📄 main.yml
+        │   └── 📁 templates/
+        │       ├── 🧩 daemon.json.j2
+        │       └── 🧩 docker-compose-registry.yml.j2
+        └── 📁 app_deploy/
+            ├── 📁 tasks/
+            │   └── 📄 main.yml
+            └── 📁 templates/
+                └── 🧩 docker-compose-app.yml.j2
+
 ```
 
 ### 🚀 Como Utilizar
@@ -109,7 +126,7 @@ sudo kvm-cloudinit-automation/1-provisioning/vm_create.sh annihilate
 ### 🗺️ Roadmap de Evolução do Projeto
 * [x] **Etapa 1:** Provisionamento automatizado via submódulo KVM, inventário dinâmico e inicialização do cluster Docker Swarm HA.
 * [x] **Etapa 2:** Hardening de segurança do sistema operacional e SSH (`security_hardening`).
-* [ ] **Etapa 3:** Deploy de Registry privado local e aplicação distribuída (`registry_deploy` & `app_deploy`).
+* [x] **Etapa 3:** Deploy de Registry privado local e aplicação distribuída (`registry_deploy` & `app_deploy`).
 * [ ] **Etapa 4:** Stack de observabilidade e monitoramento de métricas com Prometheus (`monitoring_deploy`).
 
 ---
@@ -127,6 +144,9 @@ This project implements a complete *Infrastructure as Code (IaC)* and *Configura
   * `security_hardening`: Applies DevSecOps practices to the operating system before exposing services — validates SSH key presence before disabling password and `root` logins (`00-hardening.conf`), configures brute-force protection with `fail2ban` (`systemd` backend), and enables unattended security updates via `dnf-automatic`.
   * `docker_install`: Removes conflicting packages (Podman/Buildah), configures the official Docker CE repository and installs Docker Engine.
   * `swarm_cluster`: Configures firewall rules (`firewalld`) for management, discovery, and overlay network ports (`2377/tcp`, `7946/tcp`, `7946/udp`, `4789/udp`), initializes the cluster on the primary manager node, and automatically joins secondary nodes using tokens retrieved at runtime.
+  * `registry_deploy`: Configures the Docker daemon to support local private registries (`daemon.json`), opens the registry port in the firewall, and deploys a persistent Docker Registry service into the Swarm cluster.
+  * `app_deploy`: Builds a Go web application via multi-stage Docker build, pushes the image to the local private registry, deploys a multi-container stack over an overlay network (`webapp`, `nginx`, and `redis`) with rolling updates, and prunes dangling images.
+
 
 ### 🛠️ Environment Prerequisites
 * **Operating System:** Linux with KVM virtualization support (tested on Debian / Ubuntu / RHEL / Rocky Linux / AlmaLinux / Fedora).
@@ -165,9 +185,22 @@ This project implements a complete *Infrastructure as Code (IaC)* and *Configura
         ├── 📁 docker_install/
         │   └── 📁 tasks/
         │       └── 📄 main.yml
-        └── 📁 swarm_cluster/
-            └── 📁 tasks/
-                └── 📄 main.yml
+        ├── 📁 swarm_cluster/
+        │   └── 📁 tasks/
+        │       └── 📄 main.yml
+        ├── 📁 registry_deploy/
+        │   ├── 📁 handlres/
+        │   │   └── 📄 main.yml
+        │   ├── 📁 tasks/
+        │   │   └── 📄 main.yml
+        │   └── 📁 templates/
+        │       ├── 🧩 daemon.json.j2
+        │       └── 🧩 docker-compose-registry.yml.j2
+        └── 📁 app_deploy/
+            ├── 📁 tasks/
+            │   └── 📄 main.yml
+            └── 📁 templates/
+                └── 🧩 docker-compose-app.yml.j2
 ```
 
 ### 🚀 How to Use
@@ -218,7 +251,7 @@ sudo kvm-cloudinit-automation/1-provisioning/vm_create.sh annihilate
 ### 🗺️ Project Roadmap
 * [x] **Phase 1:** Automated provisioning via KVM submodule, dynamic inventory, and HA Docker Swarm cluster initialization.
 * [x] **Phase 2:** Operating system and SSH security hardening (`security_hardening`).
-* [ ] **Phase 3:** Local private Registry and distributed application deployment (`registry_deploy` & `app_deploy`).
+* [x] **Phase 3:** Local private Registry and distributed application deployment (`registry_deploy` & `app_deploy`).
 * [ ] **Phase 4:** Metrics monitoring and observability stack with Prometheus (`monitoring_deploy`).
 
 ---

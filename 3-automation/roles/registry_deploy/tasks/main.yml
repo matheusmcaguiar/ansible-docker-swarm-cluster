@@ -1,0 +1,52 @@
+---
+# tasks file for registry_deploy
+
+- name: Configure Docker daemon to allow local insecure registry
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: /etc/docker/daemon.json
+    mode: '0644'
+  notify: Restart docker
+
+- name: Flush handlers to ensure Docker restarts before deploying registry
+  ansible.builtin.meta: flush_handlers
+
+- name: Check if firewalld service is installed
+  ansible.builtin.service_facts:
+
+- name: Configure firewall rules for local Docker Registry
+  ansible.posix.firewalld:
+    port: "{{ docker_registry_port }}/tcp"
+    permanent: true
+    state: enabled
+    immediate: true
+  when: "'firewalld.service' in ansible_facts.services and ansible_facts.services['firewalld.service'].state == 'running'"
+
+- name: Create local directory for persistent registry storage
+  ansible.builtin.file:
+    path: /opt/docker-registry
+    state: directory
+    mode: '0755'
+    owner: root
+    group: root
+  when: inventory_hostname == groups['manager'][0]
+
+- name: Create temporary directory for stack definitions
+  ansible.builtin.file:
+    path: /tmp/swarm-stacks
+    state: directory
+    mode: '0755'
+  when: inventory_hostname == groups['manager'][0]
+
+- name: Generate Docker Compose template for the local Registry
+  ansible.builtin.template:
+    src: docker-compose-registry.yml.j2
+    dest: /tmp/swarm-stacks/docker-compose-registry.yml
+    mode: '0644'
+  when: inventory_hostname == groups['manager'][0]
+
+- name: Deploy the local Insecure Docker Registry stack
+  ansible.builtin.command: docker stack deploy -c /tmp/swarm-stacks/docker-compose-registry.yml registry
+  register: registry_deploy_output
+  changed_when: "'Creating service' in registry_deploy_output.stdout"
+  when: inventory_hostname == groups['manager'][0]

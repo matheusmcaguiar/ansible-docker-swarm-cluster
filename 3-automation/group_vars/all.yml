@@ -1,2 +1,4 @@
 # Global variables for the Swarm Laboratory
 app_user: sysadmin
+docker_registry_port: 5000
+docker_network_range: "{{ ansible_default_ipv4.network }}/{{ ansible_default_ipv4.prefix }}"

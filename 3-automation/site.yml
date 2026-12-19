@@ -10,3 +10,4 @@
     - swarm_cluster
     - registry_deploy
     - app_deploy
+    - monitoring_deploy

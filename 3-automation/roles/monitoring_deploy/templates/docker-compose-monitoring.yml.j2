@@ -1,0 +1,71 @@
+services:
+  prometheus:
+    image: prom/prometheus:v2.45.0
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+    ports:
+      - "9090:9090"
+    networks:
+      - app-network
+    volumes:
+      - prometheus_data:/prometheus
+    configs:
+      - source: prometheus_config_{{ prometheus_cfg.checksum[:8] }}
+        target: /etc/prometheus/prometheus.yml
+    deploy:
+      placement:
+        constraints:
+          - node.hostname == {{ groups['manager'][0] }}
+      restart_policy:
+        condition: on-failure
+
+  grafana:
+    image: grafana/grafana:10.0.0
+    ports:
+      - "3000:3000"
+    networks:
+      - app-network
+    volumes:
+      - grafana_data:/var/lib/grafana
+    configs:
+      - source: grafana_datasource_{{ grafana_ds.checksum[:8] }}
+        target: /etc/grafana/provisioning/datasources/datasource.yml
+    deploy:
+      placement:
+        constraints:
+          - node.hostname == {{ groups['manager'][0] }}
+      restart_policy:
+        condition: on-failure
+
+  node-exporter:
+    image: prom/node-exporter:v1.6.0
+    user: root
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.sysfs=/host/sys'
+      - '--path.rootfs=/rootfs'
+    networks:
+      - app-network
+    deploy:
+      mode: global
+      restart_policy:
+        condition: on-failure
+
+volumes:
+  prometheus_data:
+  grafana_data:
+
+configs:
+  prometheus_config_{{ prometheus_cfg.checksum[:8] }}:
+    file: /tmp/swarm-stacks/monitoring/prometheus.yml
+  grafana_datasource_{{ grafana_ds.checksum[:8] }}:
+    file: /tmp/swarm-stacks/monitoring/datasource.yml
+
+networks:
+  app-network:
+    external: true

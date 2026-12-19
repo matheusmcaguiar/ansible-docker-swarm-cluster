@@ -20,7 +20,7 @@ Este projeto implementa uma pipeline completa de *Infrastructure as Code (IaC)* 
   * `swarm_cluster`: Configura as regras de firewall (`firewalld`) para as portas de gerenciamento, descoberta e rede overlay (`2377/tcp`, `7946/tcp`, `7946/udp`, `4789/udp`), inicializa o cluster no nó manager primário e ingressa automaticamente os demais nós usando tokens recuperados em tempo de execução.
   * `registry_deploy`: Configura o daemon do Docker para suportar registries privados na sub-rede local (`daemon.json`), libera a porta no firewall e implanta um Docker Registry persistente no cluster Swarm.
   * `app_deploy`: Compila uma aplicação Go via *multi-stage build*, envia a imagem para o registry privado local, implanta uma stack multi-container em rede *overlay* (`webapp`, `nginx` e `redis`) com *rolling updates* e remove imagens pendentes (*dangling*).
-
+  * `monitoring_deploy`: Libera as portas das interfaces web no firewall (`3000/tcp` e `9090/tcp`), implanta uma stack de observabilidade no Swarm com **Prometheus**, **Grafana** (provisionado automaticamente com datasource) e **Node Exporter** em modo `global` com descoberta dinâmica via DNS (`dns_sd_configs`) e versionamento de configurações por hash (`configs`).
 
 ### 🛠️ Pré-requisitos do Ambiente
 * **Sistema Operacional:** Linux com suporte a virtualização KVM (testado em Debian / Ubuntu / RHEL / Rocky Linux / AlmaLinux / Fedora).
@@ -63,18 +63,25 @@ Este projeto implementa uma pipeline completa de *Infrastructure as Code (IaC)* 
         │   └── 📁 tasks/
         │       └── 📄 main.yml
         ├── 📁 registry_deploy/
-        │   ├── 📁 handlres/
+        │   ├── 📁 handlers/
         │   │   └── 📄 main.yml
         │   ├── 📁 tasks/
         │   │   └── 📄 main.yml
         │   └── 📁 templates/
         │       ├── 🧩 daemon.json.j2
         │       └── 🧩 docker-compose-registry.yml.j2
-        └── 📁 app_deploy/
+        ├── 📁 app_deploy/
+        │   ├── 📁 tasks/
+        │   │   └── 📄 main.yml
+        │   └── 📁 templates/
+        │       └── 🧩 docker-compose-app.yml.j2
+        └── 📁 monitoring_deploy/
             ├── 📁 tasks/
             │   └── 📄 main.yml
             └── 📁 templates/
-                └── 🧩 docker-compose-app.yml.j2
+                ├── 🧩 docker-compose-monitoring.yml.j2
+                └── 🧩 prometheus.yml.j2
+
 
 ```
 
@@ -112,6 +119,12 @@ Este projeto implementa uma pipeline completa de *Infrastructure as Code (IaC)* 
    etlepgdayfme9pcm5922an1s9     lab-2      Ready     Active         Reachable        29.10.1
    prwenanfr8u0sj07zx60m1y0j     lab-3      Ready     Active         Leader           29.10.1
    ```
+4. Acesse os serviços implantados no cluster através do navegador ou `curl` usando o IP de qualquer nó (via *Swarm Routing Mesh*):
+   * **Aplicação Web (Go):** `http://<IP_DO_NO>:8080`
+   * **Proxy Reverso (Nginx):** `http://<IP_DO_NO>:80`
+   * **Prometheus:** `http://<IP_DO_NO>:9090`
+5. Acesse o serviço Grafana usando o IP do primeiro nó:
+   * **Grafana:** `http://<IP_DO_NO-1>:3000` (usuário e senha padrão: `admin` / `admin`)
 
 ### 🧹 Limpeza do Ambiente
 Para destruir as máquinas virtuais criadas e resetar o ambiente de laboratório, utilize os comandos de gestão de ciclo de vida do submódulo:
@@ -127,7 +140,7 @@ sudo kvm-cloudinit-automation/1-provisioning/vm_create.sh annihilate
 * [x] **Etapa 1:** Provisionamento automatizado via submódulo KVM, inventário dinâmico e inicialização do cluster Docker Swarm HA.
 * [x] **Etapa 2:** Hardening de segurança do sistema operacional e SSH (`security_hardening`).
 * [x] **Etapa 3:** Deploy de Registry privado local e aplicação distribuída (`registry_deploy` & `app_deploy`).
-* [ ] **Etapa 4:** Stack de observabilidade e monitoramento de métricas com Prometheus (`monitoring_deploy`).
+* [x] **Etapa 4:** Stack de observabilidade e monitoramento de métricas com Prometheus e Grafana (`monitoring_deploy`).
 
 ---
 <a name="english"></a>
@@ -146,7 +159,7 @@ This project implements a complete *Infrastructure as Code (IaC)* and *Configura
   * `swarm_cluster`: Configures firewall rules (`firewalld`) for management, discovery, and overlay network ports (`2377/tcp`, `7946/tcp`, `7946/udp`, `4789/udp`), initializes the cluster on the primary manager node, and automatically joins secondary nodes using tokens retrieved at runtime.
   * `registry_deploy`: Configures the Docker daemon to support local private registries (`daemon.json`), opens the registry port in the firewall, and deploys a persistent Docker Registry service into the Swarm cluster.
   * `app_deploy`: Builds a Go web application via multi-stage Docker build, pushes the image to the local private registry, deploys a multi-container stack over an overlay network (`webapp`, `nginx`, and `redis`) with rolling updates, and prunes dangling images.
-
+  * `monitoring_deploy`: Opens web UI ports in the firewall (`3000/tcp` and `9090/tcp`), deploys an observability stack into Swarm with **Prometheus**, **Grafana** (auto-provisioned datasource), and **Node Exporter** running in `global` mode with DNS service discovery (`dns_sd_configs`) and hash-versioned Swarm `configs`.
 
 ### 🛠️ Environment Prerequisites
 * **Operating System:** Linux with KVM virtualization support (tested on Debian / Ubuntu / RHEL / Rocky Linux / AlmaLinux / Fedora).
@@ -189,18 +202,24 @@ This project implements a complete *Infrastructure as Code (IaC)* and *Configura
         │   └── 📁 tasks/
         │       └── 📄 main.yml
         ├── 📁 registry_deploy/
-        │   ├── 📁 handlres/
+        │   ├── 📁 handlers/
         │   │   └── 📄 main.yml
         │   ├── 📁 tasks/
         │   │   └── 📄 main.yml
         │   └── 📁 templates/
         │       ├── 🧩 daemon.json.j2
         │       └── 🧩 docker-compose-registry.yml.j2
-        └── 📁 app_deploy/
+        ├── 📁 app_deploy/
+        │   ├── 📁 tasks/
+        │   │   └── 📄 main.yml
+        │   └── 📁 templates/
+        │       └── 🧩 docker-compose-app.yml.j2
+        └── 📁 monitoring_deploy/
             ├── 📁 tasks/
             │   └── 📄 main.yml
             └── 📁 templates/
-                └── 🧩 docker-compose-app.yml.j2
+                ├── 🧩 docker-compose-monitoring.yml.j2
+                └── 🧩 prometheus.yml.j2
 ```
 
 ### 🚀 How to Use
@@ -237,6 +256,12 @@ This project implements a complete *Infrastructure as Code (IaC)* and *Configura
    etlepgdayfme9pcm5922an1s9     lab-2      Ready     Active         Reachable        29.10.1
    prwenanfr8u0sj07zx60m1y0j     lab-3      Ready     Active         Leader           29.10.1
    ```
+4. Access the deployed cluster services via browser or `curl` using any node IP (routed via *Swarm Routing Mesh*):
+   * **Web Application (Go):** `http://<NODE_IP>:8080`
+   * **Reverse Proxy (Nginx):** `http://<NODE_IP>:80`
+   * **Prometheus:** `http://<NODE_IP>:9090`
+5. Access the Grafana service using the first node IP:
+   * **Grafana:** `http://<NODE_1_IP>:3000` (default credentials: `admin` / `admin`)
 
 ### 🧹 Environment Cleanup
 To destroy the created virtual machines and reset the lab environment, use the lifecycle management commands from the submodule:
@@ -252,7 +277,7 @@ sudo kvm-cloudinit-automation/1-provisioning/vm_create.sh annihilate
 * [x] **Phase 1:** Automated provisioning via KVM submodule, dynamic inventory, and HA Docker Swarm cluster initialization.
 * [x] **Phase 2:** Operating system and SSH security hardening (`security_hardening`).
 * [x] **Phase 3:** Local private Registry and distributed application deployment (`registry_deploy` & `app_deploy`).
-* [ ] **Phase 4:** Metrics monitoring and observability stack with Prometheus (`monitoring_deploy`).
+* [x] **Phase 4:** Metrics monitoring and observability stack with Prometheus and Grafana (`monitoring_deploy`).
 
 ---
 

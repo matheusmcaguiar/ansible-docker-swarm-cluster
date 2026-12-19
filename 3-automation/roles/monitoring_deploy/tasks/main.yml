@@ -1,0 +1,63 @@
+---
+# tasks file for monitoring_deploy
+
+- name: Create base directory for monitoring definitions
+  ansible.builtin.file:
+    path: /tmp/swarm-stacks/monitoring
+    state: directory
+    mode: '0755'
+  when: inventory_hostname == groups['manager'][0]
+
+- name: Collect system service facts to evaluate firewalld status
+  ansible.builtin.service_facts:
+
+- name: Open Prometheus and Grafana web UI ports on firewalld
+  ansible.posix.firewalld:
+    port: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop:
+    - 3000/tcp # Grafana UI
+    - 9090/tcp # Prometheus UI
+  when:
+    - ansible_facts.services['firewalld.service'] is defined
+    - ansible_facts.services['firewalld.service'].state == 'running'
+
+- name: Generate Prometheus configuration file
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /tmp/swarm-stacks/monitoring/prometheus.yml
+    mode: '0644'
+  register: prometheus_cfg
+  when: inventory_hostname == groups['manager'][0]
+
+- name: Generate Grafana Datasource configuration file
+  ansible.builtin.copy:
+    content: |
+      apiVersion: 1
+      datasources:
+        - name: "Prometheus"
+          uid: ds_prometheus
+          type: prometheus
+          access: proxy
+          url: http://prometheus:9090
+          isDefault: true
+    dest: /tmp/swarm-stacks/monitoring/datasource.yml
+    mode: '0644'
+  register: grafana_ds
+  when: inventory_hostname == groups['manager'][0]
+
+- name: Generate Docker Compose template for the monitoring stack
+  ansible.builtin.template:
+    src: docker-compose-monitoring.yml.j2
+    dest: /tmp/swarm-stacks/monitoring/docker-compose-monitoring.yml
+    mode: '0644'
+  register: monitoring_compose
+  when: inventory_hostname == groups['manager'][0]
+
+- name: Deploy the Prometheus and Grafana monitoring stack
+  ansible.builtin.command: docker stack deploy -c /tmp/swarm-stacks/monitoring/docker-compose-monitoring.yml monitoring
+  register: monitoring_deploy_output
+  changed_when: "'Creating service' in monitoring_deploy_output.stdout or prometheus_cfg.changed or grafana_ds.changed or monitoring_compose.changed"
+  when: inventory_hostname == groups['manager'][0]

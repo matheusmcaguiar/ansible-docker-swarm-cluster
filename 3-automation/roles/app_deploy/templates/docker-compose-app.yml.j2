@@ -5,6 +5,9 @@ services:
       - "80:80"
     networks:
       - app-network
+    configs:
+      - source: nginx_config_{{ nginx_cfg.checksum[:8] }}
+        target: /etc/nginx/conf.d/default.conf
     deploy:
       replicas: 2
       restart_policy:
@@ -12,8 +15,6 @@ services:
 
   webapp:
     image: {{ ansible_default_ipv4.address }}:{{ docker_registry_port }}/app-go:latest
-    ports:
-      - "8080:8080"
     networks:
       - app-network
     deploy:
@@ -34,6 +35,10 @@ services:
           - node.role == manager
       restart_policy:
         condition: on-failure
+
+configs:
+  nginx_config_{{ nginx_cfg.checksum[:8] }}:
+    file: /tmp/swarm-stacks/app/nginx.conf
 
 networks:
   app-network:

@@ -11,13 +11,10 @@
 
 - name: Configure firewall rules for web application and reverse proxy
   ansible.posix.firewalld:
-    port: "{{ item }}"
+    port: 80/tcp
     permanent: true
     state: enabled
     immediate: true
-  loop:
-    - 80/tcp   # Nginx
-    - 8080/tcp # Go Webapp
   when: "'firewalld.service' in ansible_facts.services and ansible_facts.services['firewalld.service'].state == 'running'"
 
 - name: Create directory for application deployment artifacts
@@ -25,6 +22,23 @@
     path: /tmp/swarm-stacks/app
     state: directory
     mode: '0755'
+  when: inventory_hostname == groups['manager'][0]
+
+- name: Generate Nginx reverse proxy configuration
+  ansible.builtin.copy:
+    content: |
+      server {
+        listen 80;
+        location / {
+          proxy_pass http://webapp:8080;
+          proxy_set_header Host $host;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        }
+      }
+    dest: /tmp/swarm-stacks/app/nginx.conf
+    mode: '0644'
+  register: nginx_cfg
   when: inventory_hostname == groups['manager'][0]
 
 - name: Generate Docker Compose template for the application stack
@@ -95,7 +109,7 @@
 - name: Deploy the multi-container application stack into the Swarm cluster
   ansible.builtin.command: docker stack deploy -c /tmp/swarm-stacks/app/docker-compose-app.yml webapp
   register: app_deploy_output
-  changed_when: "'Creating service' in app_deploy_output.stdout or compose_cfg.changed or image_build.changed"
+  changed_when: "'Creating service' in app_deploy_output.stdout or compose_cfg.changed or image_build.changed or nginx_cfg.changed"
   when: inventory_hostname == groups['manager'][0]
 
 - name: Clean up unused untagged Docker images (dangling) across the cluster
